@@ -1,47 +1,45 @@
-import { Injectable } from '@nestjs/common';
-import { Post } from './post.interface';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Post } from './entities/post.entity';
 
 @Injectable()
 export class PostsService {
-  private posts: Post[] = [];
-  private idCounter = 1;
+  constructor(
+    @InjectRepository(Post)
+    private postsRepository: Repository<Post>,
+  ) {}
 
-  create(title: string, content: string): Post {
-    const newPost: Post = {
-      id: this.idCounter++,
-      title,
-      content,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    this.posts.push(newPost);
-    return newPost;
+  async create(title: string, content: string): Promise<Post> {
+    const post = this.postsRepository.create({ title, content });
+    return this.postsRepository.save(post);
   }
 
-  findAll(): Post[] {
-    return this.posts;
+  async findAll(): Promise<Post[]> {
+    return this.postsRepository.find({
+      order: { createdAt: 'DESC' },
+    });
   }
 
-  findOne(id: number): Post | undefined {
-    return this.posts.find((post) => post.id === id);
-  }
-
-  update(id: number, title: string, content: string): Post | undefined {
-    const post = this.findOne(id);
-    if (post) {
-      post.title = title;
-      post.content = content;
-      post.updatedAt = new Date();
+  async findOne(id: number): Promise<Post> {
+    const post = await this.postsRepository.findOne({ where: { id } });
+    if (!post) {
+      throw new NotFoundException(`게시글 ID ${id}를 찾을 수 없습니다`);
     }
     return post;
   }
 
-  remove(id: number): boolean {
-    const index = this.posts.findIndex((post) => post.id === id);
-    if (index !== -1) {
-      this.posts.splice(index, 1);
-      return true;
+  async update(id: number, title: string, content: string): Promise<Post> {
+    const post = await this.findOne(id);
+    post.title = title;
+    post.content = content;
+    return this.postsRepository.save(post);
+  }
+
+  async remove(id: number): Promise<void> {
+    const result = await this.postsRepository.delete(id);
+    if (result.affected === 0) {
+      throw new NotFoundException(`게시글 ID ${id}를 찾을 수 없습니다`);
     }
-    return false;
   }
 }
